@@ -4,6 +4,17 @@ import { protect, adminOnly, AuthRequest } from '../middleware/authMiddleware';
 
 const router = express.Router();
 
+const MAX_PRODUCT_IMAGES = 5;
+
+const sanitizeImages = (images: unknown): string[] => {
+  if (!Array.isArray(images)) return [];
+  const cleaned = images
+    .filter((url): url is string => typeof url === 'string' && url.trim() !== '')
+    .map((url) => url.trim());
+
+  return Array.from(new Set(cleaned)).slice(0, MAX_PRODUCT_IMAGES);
+};
+
 // @route   GET /api/products (Optional ?category= filter)
 router.get('/', async (req: Request, res: Response) => {
   try {
@@ -34,7 +45,17 @@ router.get('/:id', async (req: Request, res: Response) => {
 // @route   POST /api/products (Admin: Add a new handicraft product)
 router.post('/', protect, adminOnly, async (req: AuthRequest, res: Response) => {
   try {
-    const product = await Product.create(req.body);
+    const sanitizedImages = sanitizeImages(req.body.images);
+
+    if (sanitizedImages.length === 0) {
+      res.status(400).json({ message: 'At least one product photo is required' });
+      return;
+    }
+
+    const product = await Product.create({
+      ...req.body,
+      images: sanitizedImages,
+    });
     res.status(201).json(product);
   } catch (error) {
     res.status(400).json({ message: 'Invalid product data' });
@@ -44,9 +65,20 @@ router.post('/', protect, adminOnly, async (req: AuthRequest, res: Response) => 
 // @route   PUT /api/products/:id (Admin: Modify an existing craft)
 router.put('/:id', protect, adminOnly, async (req: AuthRequest, res: Response) => {
   try {
+    const updatePayload = { ...req.body };
+
+    if (req.body.images !== undefined) {
+      const sanitizedImages = sanitizeImages(req.body.images);
+      if (sanitizedImages.length === 0) {
+        res.status(400).json({ message: 'At least one product photo is required' });
+        return;
+      }
+      updatePayload.images = sanitizedImages;
+    }
+
     const updatedProduct = await Product.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      updatePayload,
       { new: true, runValidators: true }
     );
 
