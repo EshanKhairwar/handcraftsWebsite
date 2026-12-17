@@ -1,5 +1,13 @@
-import React, { useState } from 'react';
-import { X, Star, MapPin, ShoppingBag, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  Star,
+  MapPin,
+  ShoppingBag,
+  Sparkles,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import type { Product, Review } from '../types';
 import { useCart } from '../context/CartContext';
 
@@ -15,12 +23,34 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onAddReview,
 }) => {
   const { addToCart } = useCart();
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [reviewerName, setReviewerName] = useState('');
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
   const [comment, setComment] = useState('');
 
+  // Reset gallery to the cover photo whenever a different craft is opened
+  useEffect(() => {
+    setActiveImageIndex(0);
+  }, [product?._id]);
+
   if (!product) return null;
+
+  const images =
+    product.images?.length > 0
+      ? product.images
+      : ['https://placehold.co/600x600?text=No+Image'];
+
+  const hasMultipleImages = images.length > 1;
+  const safeIndex = activeImageIndex < images.length ? activeImageIndex : 0;
+
+  const handlePrevImage = () => {
+    setActiveImageIndex((prev) => (prev === 0 ? images.length - 1 : prev - 1));
+  };
+
+  const handleNextImage = () => {
+    setActiveImageIndex((prev) => (prev === images.length - 1 ? 0 : prev + 1));
+  };
 
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,14 +90,68 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         </button>
 
         <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
-          {/* Left: Product Image & Artisan Card */}
+          {/* Left: Product Image Gallery & Artisan Card */}
           <div className="space-y-4">
-            <div className="aspect-square rounded-2xl overflow-hidden bg-sand/30 border border-sand">
-              <img
-                src={product.images[0]}
-                alt={product.title}
-                className="w-full h-full object-cover"
-              />
+            <div className="space-y-3">
+              {/* Main Active Image */}
+              <div className="relative aspect-square rounded-2xl overflow-hidden bg-sand/30 border border-sand group">
+                <img
+                  src={images[safeIndex]}
+                  alt={`${product.title} — photo ${safeIndex + 1}`}
+                  className="w-full h-full object-cover transition-all duration-300"
+                />
+
+                {hasMultipleImages && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handlePrevImage}
+                      aria-label="Previous photo"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/85 hover:bg-white text-charcoal shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleNextImage}
+                      aria-label="Next photo"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/85 hover:bg-white text-charcoal shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+
+                    <span className="absolute bottom-3 right-3 bg-charcoal/70 text-white text-xs font-medium px-2.5 py-1 rounded-full backdrop-blur-xs">
+                      {safeIndex + 1} / {images.length}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {/* Clickable Thumbnail Strip */}
+              {hasMultipleImages && (
+                <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                  {images.map((img, idx) => (
+                    <button
+                      key={`${img}-${idx}`}
+                      type="button"
+                      onClick={() => setActiveImageIndex(idx)}
+                      aria-label={`View photo ${idx + 1}`}
+                      className={`relative w-16 h-16 rounded-xl overflow-hidden shrink-0 border-2 transition-all ${
+                        idx === safeIndex
+                          ? 'border-terracotta ring-2 ring-terracotta/20'
+                          : 'border-sand opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={img}
+                        alt={`${product.title} thumbnail ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-sand">

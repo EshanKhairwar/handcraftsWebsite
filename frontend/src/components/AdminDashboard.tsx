@@ -16,6 +16,7 @@ import {
   X,
   MessageCircle,
   ShoppingBag,
+  Star,
 } from 'lucide-react';
 import API from '../api/axios';
 import { uploadToCloudinary } from '../utils/uploadImage';
@@ -27,6 +28,8 @@ import type {
   Order,
   OrderStatus,
 } from '../types';
+
+const MAX_PRODUCT_IMAGES = 5;
 
 const ORDER_STATUSES: OrderStatus[] = [
   'Pending WhatsApp Confirmation',
@@ -119,7 +122,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState<string>(categories[0]?.name || '');
-  const [imageUrl, setImageUrl] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+  const [manualImageUrl, setManualImageUrl] = useState('');
   const [origin, setOrigin] = useState('Handcrafted in India');
   const [artisanName, setArtisanName] = useState('');
   const [artisanLocation, setArtisanLocation] = useState('');
@@ -138,7 +142,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    fieldName: 'craft' | 'category' | 'hero' | 'maker',
+    fieldName: 'category' | 'hero' | 'maker',
     onSuccess: (url: string) => void
   ) => {
     const file = e.target.files?.[0];
@@ -155,6 +159,73 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setUploadingField(null);
       e.target.value = '';
     }
+  };
+
+  // Multi-photo upload for crafts (up to MAX_PRODUCT_IMAGES)
+  const handleCraftImagesUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const remainingSlots = MAX_PRODUCT_IMAGES - images.length;
+    if (remainingSlots <= 0) {
+      alert(`You can upload up to ${MAX_PRODUCT_IMAGES} photos per craft.`);
+      e.target.value = '';
+      return;
+    }
+
+    const filesToUpload = files.slice(0, remainingSlots);
+    setUploadingField('craft');
+
+    try {
+      const uploadedUrls = await Promise.all(
+        filesToUpload.map((file) => uploadToCloudinary(file))
+      );
+      setImages((prev) =>
+        Array.from(new Set([...prev, ...uploadedUrls])).slice(
+          0,
+          MAX_PRODUCT_IMAGES
+        )
+      );
+      showToast(
+        `${uploadedUrls.length} photo${uploadedUrls.length > 1 ? 's' : ''} uploaded!`
+      );
+    } catch {
+      alert('Could not upload photo(s). Check your Cloudinary .env settings.');
+    } finally {
+      setUploadingField(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddManualImageUrl = () => {
+    const trimmed = manualImageUrl.trim();
+    if (!trimmed) return;
+    if (images.length >= MAX_PRODUCT_IMAGES) {
+      alert(`Maximum ${MAX_PRODUCT_IMAGES} photos allowed per craft.`);
+      return;
+    }
+    if (images.includes(trimmed)) {
+      setManualImageUrl('');
+      return;
+    }
+    setImages((prev) => [...prev, trimmed]);
+    setManualImageUrl('');
+  };
+
+  const handleRemoveCraftImage = (index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSetCoverImage = (index: number) => {
+    if (index === 0) return;
+    setImages((prev) => {
+      const next = [...prev];
+      const [selected] = next.splice(index, 1);
+      next.unshift(selected);
+      return next;
+    });
   };
 
   const handleAddCategory = async (e: React.FormEvent) => {
@@ -253,7 +324,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTitle('');
     setPrice('');
     setCategory(categories[0]?.name || '');
-    setImageUrl('');
+    setImages([]);
+    setManualImageUrl('');
     setOrigin('Handcrafted in India');
     setArtisanName('');
     setArtisanLocation('');
@@ -269,7 +341,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTitle(product.title);
     setPrice(String(product.price));
     setCategory(product.category);
-    setImageUrl(product.images[0] || '');
+    setImages(product.images?.length ? product.images : []);
+    setManualImageUrl('');
     setOrigin(product.origin);
     setArtisanName(product.artisan.name);
     setArtisanLocation(product.artisan.location);
@@ -283,13 +356,27 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       alert('Please add a category first in the Categories tab.');
       return;
     }
+
+    // Include any unsaved URL still sitting in the text input
+    const finalImages = manualImageUrl.trim()
+      ? Array.from(new Set([...images, manualImageUrl.trim()])).slice(
+          0,
+          MAX_PRODUCT_IMAGES
+        )
+      : images;
+
+    if (finalImages.length === 0) {
+      alert('Please upload or add at least one product photo.');
+      return;
+    }
+
     setSavingCraft(true);
 
     const payload = {
       title,
       price: Number(price),
       category,
-      images: [imageUrl],
+      images: finalImages,
       origin,
       artisan: {
         name: artisanName,
@@ -531,40 +618,105 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </select>
                 </div>
 
-                {/* Craft Photo Upload + URL Fallback */}
-                <div className="space-y-2">
-                  <label className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-sm font-semibold rounded-xl border-2 border-dashed border-sand hover:border-terracotta bg-cream/40 cursor-pointer transition-colors text-charcoal">
-                    <Upload className="w-4 h-4 text-terracotta" />
-                    {uploadingField === 'craft'
-                      ? 'Uploading photo...'
-                      : 'Upload Craft Photo (Phone / PC)'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      disabled={uploadingField !== null}
-                      onChange={(e) =>
-                        handleImageUpload(e, 'craft', setImageUrl)
-                      }
-                    />
-                  </label>
-                  <input
-                    type="url"
-                    required
-                    placeholder="Or paste Product Image URL"
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    className="w-full px-4 py-2 text-xs rounded-xl border border-sand bg-cream/40 focus:outline-none focus:border-terracotta"
-                  />
-                </div>
+                {/* Multi-Photo Upload + URL Fallback */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-xs text-charcoal/70">
+                    <span className="font-semibold">
+                      Craft Photos ({images.length}/{MAX_PRODUCT_IMAGES})
+                    </span>
+                    <span>First photo is the cover</span>
+                  </div>
 
-                {imageUrl && (
-                  <img
-                    src={imageUrl}
-                    alt="Preview"
-                    className="w-full h-36 object-cover rounded-xl border border-sand"
-                  />
-                )}
+                  {images.length < MAX_PRODUCT_IMAGES && (
+                    <>
+                      <label className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-sm font-semibold rounded-xl border-2 border-dashed border-sand hover:border-terracotta bg-cream/40 cursor-pointer transition-colors text-charcoal">
+                        <Upload className="w-4 h-4 text-terracotta" />
+                        {uploadingField === 'craft'
+                          ? 'Uploading photo(s)...'
+                          : 'Upload Photos (Select 1–5)'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          className="hidden"
+                          disabled={uploadingField !== null}
+                          onChange={handleCraftImagesUpload}
+                        />
+                      </label>
+
+                      <div className="flex gap-2">
+                        <input
+                          type="url"
+                          placeholder="Or paste Image URL & click Add"
+                          value={manualImageUrl}
+                          onChange={(e) => setManualImageUrl(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddManualImageUrl();
+                            }
+                          }}
+                          className="flex-1 px-3.5 py-2 text-xs rounded-xl border border-sand bg-cream/40 focus:outline-none focus:border-terracotta"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddManualImageUrl}
+                          className="px-3.5 py-2 text-xs font-semibold rounded-xl border border-sand hover:border-terracotta hover:text-terracotta transition-colors"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  {images.length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 pt-1">
+                      {images.map((url, idx) => (
+                        <div
+                          key={`${url}-${idx}`}
+                          className={`relative group aspect-square rounded-xl overflow-hidden border-2 ${
+                            idx === 0 ? 'border-terracotta' : 'border-sand'
+                          } bg-cream`}
+                        >
+                          <img
+                            src={url}
+                            alt={`Craft ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+
+                          {idx === 0 && (
+                            <span className="absolute bottom-1 left-1 bg-terracotta text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">
+                              Cover
+                            </span>
+                          )}
+
+                          <div className="absolute inset-0 bg-charcoal/40 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-start justify-between p-1">
+                            {idx !== 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleSetCoverImage(idx)}
+                                title="Set as Cover Photo"
+                                className="p-1 rounded-full bg-white/90 text-charcoal hover:text-terracotta"
+                              >
+                                <Star className="w-3 h-3" />
+                              </button>
+                            ) : (
+                              <span />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCraftImage(idx)}
+                              title="Remove Photo"
+                              className="p-1 rounded-full bg-white/90 text-red-600 hover:bg-red-50"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <input
@@ -621,11 +773,18 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   key={product._id}
                   className="bg-white rounded-2xl border border-sand p-4 flex items-center gap-4"
                 >
-                  <img
-                    src={product.images[0]}
-                    alt={product.title}
-                    className="w-20 h-20 rounded-xl object-cover bg-sand/30 shrink-0"
-                  />
+                  <div className="relative shrink-0">
+                    <img
+                      src={product.images[0]}
+                      alt={product.title}
+                      className="w-20 h-20 rounded-xl object-cover bg-sand/30"
+                    />
+                    {product.images.length > 1 && (
+                      <span className="absolute bottom-1 right-1 bg-charcoal/75 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">
+                        {product.images.length} pics
+                      </span>
+                    )}
+                  </div>
                   <div className="flex-1 min-w-0">
                     <span className="text-[11px] font-medium text-terracotta uppercase tracking-wider">
                       {product.category}

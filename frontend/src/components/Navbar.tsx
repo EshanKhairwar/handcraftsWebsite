@@ -71,6 +71,9 @@ const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-cream/95 backdrop-blur-md border-b border-sand">
+      {/* Moving Rainbow Top Ribbon */}
+      <div className="h-1 w-full rainbow-bar" />
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3">
         {/* Left: Mobile Menu Button + Brand Logo */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -93,7 +96,7 @@ const Navbar: React.FC<NavbarProps> = ({
               onSearchChange('');
               setIsMobileNavOpen(false);
             }}
-            className="font-serif text-lg sm:text-xl xl:text-2xl font-bold text-charcoal tracking-tight hover:text-terracotta transition-colors whitespace-nowrap truncate"
+            className="font-serif text-lg sm:text-xl xl:text-2xl font-bold rainbow-text tracking-tight hover:opacity-85 transition-opacity whitespace-nowrap truncate"
           >
             {storeName}
           </button>

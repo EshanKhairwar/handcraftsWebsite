@@ -30,7 +30,10 @@ const Footer: React.FC<FooterProps> = ({
   };
 
   return (
-    <footer className="bg-white border-t border-sand text-charcoal">
+    <footer className="bg-white text-charcoal">
+      {/* Moving Rainbow Top Ribbon */}
+      <div className="h-1 w-full rainbow-bar" />
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
           {/* Brand Column */}
@@ -40,7 +43,7 @@ const Footer: React.FC<FooterProps> = ({
                 onSelectCategory(null);
                 scrollToTop();
               }}
-              className="font-serif text-2xl font-bold text-charcoal hover:text-terracotta transition-colors"
+              className="font-serif text-2xl font-bold rainbow-text hover:opacity-85 transition-opacity"
             >
               {storeName}
             </button>

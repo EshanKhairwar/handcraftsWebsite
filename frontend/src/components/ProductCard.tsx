@@ -1,5 +1,5 @@
 import React from 'react';
-import { Star, ShoppingBag, MapPin, Heart } from 'lucide-react';
+import { Star, ShoppingBag, MapPin, Heart, Images } from 'lucide-react';
 import type { Product } from '../types';
 import { useCart } from '../context/CartContext';
 
@@ -17,6 +17,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
   onToggleWishlist,
 }) => {
   const { addToCart } = useCart();
+  const hasMultipleImages = product.images.length > 1;
 
   return (
     <div className="group bg-white rounded-2xl border border-sand overflow-hidden hover:shadow-md transition-all duration-300 flex flex-col">
@@ -25,19 +26,37 @@ const ProductCard: React.FC<ProductCardProps> = ({
         <button
           type="button"
           onClick={() => onSelectProduct(product)}
-          className="w-full h-full text-left block"
+          className="w-full h-full text-left block relative"
         >
           <img
             src={product.images[0]}
             alt={product.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className={`w-full h-full object-cover transition-all duration-500 ${
+              hasMultipleImages
+                ? 'group-hover:opacity-0'
+                : 'group-hover:scale-105'
+            }`}
           />
+          {hasMultipleImages && (
+            <img
+              src={product.images[1]}
+              alt={`${product.title} alternate view`}
+              className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500"
+            />
+          )}
         </button>
 
         <span className="pointer-events-none absolute top-3 left-3 bg-cream/90 backdrop-blur-sm text-charcoal text-[11px] font-medium px-2.5 py-1 rounded-full inline-flex items-center gap-1">
           <MapPin className="w-3 h-3 text-terracotta" />
           {product.origin}
         </span>
+
+        {hasMultipleImages && (
+          <span className="pointer-events-none absolute bottom-3 right-3 bg-charcoal/70 backdrop-blur-sm text-white text-[11px] font-medium px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+            <Images className="w-3 h-3" />
+            {product.images.length}
+          </span>
+        )}
 
         {onToggleWishlist && (
           <button

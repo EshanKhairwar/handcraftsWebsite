@@ -1,3 +1,86 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+
+/* Smooth Moving Rainbow Theme — Rainbow by Rashmi */
+@keyframes rainbow-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* 1. Thin moving rainbow ribbon (great for top of Navbar & Footer) */
+.rainbow-bar {
+  background: linear-gradient(
+    90deg,
+    #e07a5f,
+    #f2cc8f,
+    #81b29a,
+    #6b9ac4,
+    #9b72aa,
+    #e58c8a,
+    #e07a5f
+  );
+  background-size: 300% 100%;
+  animation: rainbow-flow 8s ease infinite;
+}
+
+/* 2. Animated rainbow gradient text (great for "Rainbow by Rashmi" title) */
+.rainbow-text {
+  background: linear-gradient(
+    90deg,
+    #c85a32,
+    #e09f3e,
+    #4f8a6e,
+    #457b9d,
+    #835694,
+    #c85a32
+  );
+  background-size: 250% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rainbow-flow 7s ease infinite;
+}
+
+/* 3. Soft moving pastel aura (great behind Hero section) */
+.rainbow-aura {
+  background: linear-gradient(
+    120deg,
+    rgba(224, 122, 95, 0.16),
+    rgba(242, 204, 143, 0.2),
+    rgba(129, 178, 154, 0.16),
+    rgba(107, 154, 196, 0.16),
+    rgba(155, 114, 170, 0.16)
+  );
+  background-size: 300% 300%;
+  animation: rainbow-flow 12s ease infinite;
+}
+
+/* 4. Animated rainbow border on hover (great for product cards or buttons) */
+.rainbow-hover {
+  position: relative;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.rainbow-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 25px -8px rgba(224, 122, 95, 0.35),
+    0 4px 12px -4px rgba(155, 114, 170, 0.25);
+}
+
+/* Respect accessibility settings */
+@media (prefers-reduced-motion: reduce) {
+  .rainbow-bar,
+  .rainbow-text,
+  .rainbow-aura {
+    animation: none;
+  }
+}
