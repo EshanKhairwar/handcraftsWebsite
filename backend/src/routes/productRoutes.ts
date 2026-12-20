@@ -7,6 +7,9 @@ const router = express.Router();
 
 const MAX_PRODUCT_IMAGES = 5;
 
+const getSingleParam = (value: string | string[] | undefined): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+
 const sanitizeImages = (images: unknown): string[] => {
   if (!Array.isArray(images)) return [];
   const cleaned = images
@@ -41,7 +44,13 @@ router.get('/', async (req: Request, res: Response) => {
 // @route   GET /api/products/:id
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const id = getSingleParam(req.params.id);
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ message: 'Invalid product ID' });
+      return;
+    }
+
+    const product = await Product.findById(id);
     if (product) {
       res.json(product);
     } else {
@@ -75,6 +84,12 @@ router.post('/', protect, adminOnly, async (req: AuthRequest, res: Response) => 
 // @route   PUT /api/products/:id (Admin: Modify an existing craft)
 router.put('/:id', protect, adminOnly, async (req: AuthRequest, res: Response) => {
   try {
+    const id = getSingleParam(req.params.id);
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ message: 'Invalid product ID' });
+      return;
+    }
+
     const updatePayload = { ...req.body };
 
     if (req.body.images !== undefined) {
@@ -87,7 +102,7 @@ router.put('/:id', protect, adminOnly, async (req: AuthRequest, res: Response) =
     }
 
     const updatedProduct = await Product.findByIdAndUpdate(
-      req.params.id,
+      id,
       updatePayload,
       { new: true, runValidators: true }
     );
@@ -106,7 +121,13 @@ router.put('/:id', protect, adminOnly, async (req: AuthRequest, res: Response) =
 // @route   DELETE /api/products/:id (Admin: Delete a craft)
 router.delete('/:id', protect, adminOnly, async (req: AuthRequest, res: Response) => {
   try {
-    const deletedProduct = await Product.findByIdAndDelete(req.params.id);
+    const id = getSingleParam(req.params.id);
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ message: 'Invalid product ID' });
+      return;
+    }
+
+    const deletedProduct = await Product.findByIdAndDelete(id);
 
     if (!deletedProduct) {
       res.status(404).json({ message: 'Product not found' });
@@ -127,7 +148,8 @@ router.post('/:id/reviews', protect, async (req: AuthRequest, res: Response) => 
       return;
     }
 
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    const id = getSingleParam(req.params.id);
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       res.status(400).json({ message: 'Invalid product ID' });
       return;
     }
@@ -145,7 +167,7 @@ router.post('/:id/reviews', protect, async (req: AuthRequest, res: Response) => 
       return;
     }
 
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(id);
 
     if (!product) {
       res.status(404).json({ message: 'Product not found' });
@@ -188,8 +210,11 @@ router.put(
         return;
       }
 
-      const { id, reviewId } = req.params;
+      const id = getSingleParam(req.params.id);
+      const reviewId = getSingleParam(req.params.reviewId);
       if (
+        !id ||
+        !reviewId ||
         !mongoose.Types.ObjectId.isValid(id) ||
         !mongoose.Types.ObjectId.isValid(reviewId)
       ) {
@@ -263,8 +288,11 @@ router.delete(
         return;
       }
 
-      const { id, reviewId } = req.params;
+      const id = getSingleParam(req.params.id);
+      const reviewId = getSingleParam(req.params.reviewId);
       if (
+        !id ||
+        !reviewId ||
         !mongoose.Types.ObjectId.isValid(id) ||
         !mongoose.Types.ObjectId.isValid(reviewId)
       ) {
