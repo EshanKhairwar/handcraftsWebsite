@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
 import CategoryGrid from "./components/CategoryGrid";
@@ -38,10 +38,54 @@ const DEFAULT_SETTINGS: SiteSettings = {
     "Thoughtfully handcrafted decor, gifts, and DIY kits made with care.",
 };
 
+interface ReviewApiResponse {
+  message: string;
+  reviews: Review[];
+  rating?: number;
+  numReviews?: number;
+}
+
+const updateProductQueryParam = (productId: string | null) => {
+  const url = new URL(window.location.href);
+  if (productId) {
+    url.searchParams.set("product", productId);
+  } else {
+    url.searchParams.delete("product");
+  }
+  window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+};
+
+const getApiErrorMessage = (err: unknown, fallback: string) =>
+  (err as { response?: { data?: { message?: string } } })?.response?.data
+    ?.message || fallback;
+
+const buildUpdatedProduct = (
+  prod: Product,
+  updatedReviews: Review[],
+  serverRating?: number,
+  serverNumReviews?: number,
+): Product => {
+  const numReviews = serverNumReviews ?? updatedReviews.length;
+  const rating =
+    serverRating ??
+    (updatedReviews.length > 0
+      ? updatedReviews.reduce((sum, r) => sum + r.rating, 0) /
+        updatedReviews.length
+      : 0);
+
+  return {
+    ...prod,
+    reviews: updatedReviews,
+    numReviews,
+    rating,
+  };
+};
+
 function App() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [products, setProducts] = useState<Product[]>(sampleProducts);
+  const [hasLoadedProducts, setHasLoadedProducts] = useState(false);
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SETTINGS);
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -60,6 +104,7 @@ function App() {
     }
   });
 
+  const deepLinkHandledRef = useRef(false);
   const { cartCount, setIsCartOpen } = useCart();
   const { user } = useAuth();
 
@@ -67,7 +112,7 @@ function App() {
     localStorage.setItem("wishlist_ids", JSON.stringify(wishlistIds));
   }, [wishlistIds]);
 
- useEffect(() => {
+  useEffect(() => {
     const fetchInitialData = async () => {
       const [productsRes, settingsRes] = await Promise.allSettled([
         API.get<Product[]>("/products"),
@@ -82,6 +127,7 @@ function App() {
       } else if (productsRes.status === "rejected") {
         console.error("Failed to fetch products:", productsRes.reason);
       }
+      setHasLoadedProducts(true);
 
       if (settingsRes.status === "fulfilled" && settingsRes.value.data) {
         console.log("Loaded settings from API:", settingsRes.value.data);
@@ -93,6 +139,23 @@ function App() {
     fetchInitialData();
   }, []);
 
+  // Auto-open a shared ?product=<id> link after real products have finished loading
+  useEffect(() => {
+    if (!hasLoadedProducts || deepLinkHandledRef.current) return;
+    deepLinkHandledRef.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const sharedProductId = params.get("product");
+    if (!sharedProductId) return;
+
+    const match = products.find((p) => p._id === sharedProductId);
+    if (match) {
+      setActiveProduct(match);
+    } else {
+      updateProductQueryParam(null);
+    }
+  }, [hasLoadedProducts, products]);
+
   useEffect(() => {
     if (!user?.isAdmin) {
       setReturnRequests([]);
@@ -103,6 +166,16 @@ function App() {
       .catch(() => {});
   }, [user]);
 
+  const handleSelectProduct = (product: Product) => {
+    setActiveProduct(product);
+    updateProductQueryParam(product._id);
+  };
+
+  const handleCloseProductModal = () => {
+    setActiveProduct(null);
+    updateProductQueryParam(null);
+  };
+
   const toggleWishlist = (productId: string) => {
     setWishlistIds((prev) =>
       prev.includes(productId)
@@ -111,40 +184,139 @@ function App() {
     );
   };
 
+  const syncProductReviews = (
+    productId: string,
+    updater: (prod: Product) => Product,
+  ) => {
+    setProducts((prev) =>
+      prev.map((prod) => (prod._id === productId ? updater(prod) : prod)),
+    );
+    setActiveProduct((curr) =>
+      curr && curr._id === productId ? updater(curr) : curr,
+    );
+  };
+
   const handleAddReview = async (productId: string, newReview: Review) => {
+    if (!user && !productId.startsWith("prod-")) {
+      alert("Please sign in to submit a review.");
+      setIsAuthOpen(true);
+      return;
+    }
+
+    let serverData: ReviewApiResponse | null = null;
+
     if (user && !productId.startsWith("prod-")) {
       try {
-        await API.post(`/products/${productId}/reviews`, {
-          rating: newReview.rating,
-          comment: newReview.comment,
-        });
-      } catch {
-        alert("Could not save review to database.");
+        const { data } = await API.post<ReviewApiResponse>(
+          `/products/${productId}/reviews`,
+          {
+            rating: newReview.rating,
+            comment: newReview.comment,
+          },
+        );
+        if (Array.isArray(data?.reviews)) {
+          serverData = data;
+        }
+      } catch (err) {
+        alert(getApiErrorMessage(err, "Could not save review to database."));
         return;
       }
     }
 
-    setProducts((prev) =>
-      prev.map((prod) => {
-        if (prod._id !== productId) return prod;
-        const updatedReviews = [newReview, ...prod.reviews];
-        const avgRating =
-          updatedReviews.reduce((sum, r) => sum + r.rating, 0) /
-          updatedReviews.length;
+    syncProductReviews(productId, (prod) => {
+      const updatedReviews = serverData
+        ? [...serverData.reviews].reverse()
+        : [
+            user ? { ...newReview, name: user.name } : newReview,
+            ...prod.reviews,
+          ];
+      return buildUpdatedProduct(
+        prod,
+        updatedReviews,
+        serverData?.rating,
+        serverData?.numReviews,
+      );
+    });
+  };
 
-        const updatedProduct = {
-          ...prod,
-          reviews: updatedReviews,
-          numReviews: updatedReviews.length,
-          rating: avgRating,
-        };
+  const handleEditReview = async (
+    productId: string,
+    reviewId: string,
+    updated: { rating: number; comment: string },
+  ): Promise<boolean> => {
+    if (!productId.startsWith("prod-")) {
+      if (!user) {
+        alert("Please sign in to edit your review.");
+        setIsAuthOpen(true);
+        return false;
+      }
 
-        if (activeProduct?._id === productId) {
-          setActiveProduct(updatedProduct);
+      try {
+        const { data } = await API.put<ReviewApiResponse>(
+          `/products/${productId}/reviews/${reviewId}`,
+          updated,
+        );
+        if (Array.isArray(data?.reviews)) {
+          const reversed = [...data.reviews].reverse();
+          syncProductReviews(productId, (prod) =>
+            buildUpdatedProduct(prod, reversed, data.rating, data.numReviews),
+          );
         }
-        return updatedProduct;
-      }),
+        return true;
+      } catch (err) {
+        alert(getApiErrorMessage(err, "Could not update review."));
+        return false;
+      }
+    }
+
+    syncProductReviews(productId, (prod) =>
+      buildUpdatedProduct(
+        prod,
+        prod.reviews.map((rev) =>
+          rev._id === reviewId
+            ? { ...rev, rating: updated.rating, comment: updated.comment }
+            : rev,
+        ),
+      ),
     );
+    return true;
+  };
+
+  const handleDeleteReview = async (
+    productId: string,
+    reviewId: string,
+  ): Promise<boolean> => {
+    if (!productId.startsWith("prod-")) {
+      if (!user) {
+        alert("Please sign in to delete a review.");
+        setIsAuthOpen(true);
+        return false;
+      }
+
+      try {
+        const { data } = await API.delete<ReviewApiResponse>(
+          `/products/${productId}/reviews/${reviewId}`,
+        );
+        if (Array.isArray(data?.reviews)) {
+          const reversed = [...data.reviews].reverse();
+          syncProductReviews(productId, (prod) =>
+            buildUpdatedProduct(prod, reversed, data.rating, data.numReviews),
+          );
+        }
+        return true;
+      } catch (err) {
+        alert(getApiErrorMessage(err, "Could not delete review."));
+        return false;
+      }
+    }
+
+    syncProductReviews(productId, (prod) =>
+      buildUpdatedProduct(
+        prod,
+        prod.reviews.filter((rev) => rev._id !== reviewId),
+      ),
+    );
+    return true;
   };
 
   // Render Admin Studio when Admin clicks Admin Studio in the profile menu
@@ -239,7 +411,7 @@ function App() {
                 <ProductCard
                   key={product._id}
                   product={product}
-                  onSelectProduct={setActiveProduct}
+                  onSelectProduct={handleSelectProduct}
                   isWishlisted={wishlistIds.includes(product._id)}
                   onToggleWishlist={toggleWishlist}
                 />
@@ -279,6 +451,7 @@ function App() {
         storeName={settings.storeName}
         storeTagline={settings.storeTagline}
         whatsappNumber={settings.whatsappNumber}
+        instagramUrl={settings.instagramUrl}
         categories={settings.categories || []}
         onSelectCategory={setSelectedCategory}
         onOpenReturns={() => setIsReturnModalOpen(true)}
@@ -291,7 +464,7 @@ function App() {
         onClose={() => setIsWishlistOpen(false)}
         items={wishlistProducts}
         onRemove={toggleWishlist}
-        onSelectProduct={setActiveProduct}
+        onSelectProduct={handleSelectProduct}
       />
 
       <MyOrdersModal
@@ -301,8 +474,19 @@ function App() {
 
       <ProductDetailModal
         product={activeProduct}
-        onClose={() => setActiveProduct(null)}
+        onClose={handleCloseProductModal}
         onAddReview={handleAddReview}
+        onEditReview={handleEditReview}
+        onDeleteReview={handleDeleteReview}
+        currentUserId={user?._id}
+        isAdmin={Boolean(user?.isAdmin)}
+        storeName={settings.storeName}
+        isWishlisted={
+          activeProduct ? wishlistIds.includes(activeProduct._id) : false
+        }
+        onToggleWishlist={toggleWishlist}
+        allProducts={products}
+        onSelectProduct={handleSelectProduct}
       />
 
       <CheckoutModal
